@@ -26,13 +26,7 @@ try {
             $usuario = validarRegistro($_POST);
 
             
-            $usuarios = leerUsuarios();
-
-            
-            $correos = array_column($usuarios, "Correo");
-
-            
-            if (array_search($usuario["Correo"], $correos) !== false) {
+            if (buscarUsuarioPorCorreo($usuario["Correo"]) !== null) {
                 throw new Exception("Ya existe una cuenta registrada con ese correo.");
             }
 
@@ -40,8 +34,7 @@ try {
             $usuario["CodigoQR"] = generarCodigoUsuario($usuario["Correo"]);
 
             
-            array_push($usuarios, $usuario);
-            guardarUsuarios($usuarios);
+            registrarUsuario($usuario);
 
             mensaje("exito", "Cuenta creada correctamente. Ya puede iniciar sesión.");
             header("Location: login.php");
@@ -53,11 +46,10 @@ try {
             $datos = validarLogin($_POST);
 
             
-            $usuarios = leerUsuarios();
-            $encontrado = buscarUsuarioPorCorreo($datos["Correo"], $usuarios);
+            $encontrado = buscarUsuarioPorCorreo($datos["Correo"]);
 
             
-            if ($encontrado === null || $encontrado["Contraseña"] !== $datos["Contraseña"]) {
+            if ($encontrado === null || !contrasenaCorrecta($datos["Contraseña"], $encontrado["Contraseña"])) {
                 throw new Exception("Correo o contraseña incorrectos.");
             }
 
@@ -66,13 +58,14 @@ try {
                 "Nombre"   => $encontrado["Nombre"],
                 "Correo"   => $encontrado["Correo"],
                 "CodigoQR" => $encontrado["CodigoQR"],
-                "Saldo"    => $encontrado["Saldo"]
+                "Saldo"    => $encontrado["Saldo"],
+                "Rol"      => $encontrado["Rol"]
             );
 
             mensaje("exito", "Bienvenido de nuevo, " . $encontrado["Nombre"] . ".");
 
-            // si es la cuenta administradora, lo mandamos directo al panel de Claudio
-            if ($encontrado["Correo"] === "carlos.prueba@example.com") {
+            // si el rol es admin, lo mandamos directo al panel de Claudio
+            if ($encontrado["Rol"] === "admin") {
                 header("Location: ../CLAUDIO-panel-admin/panel_admin.php");
                 exit;
             }
