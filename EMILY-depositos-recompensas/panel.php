@@ -1,4 +1,3 @@
-
 <?php
 // PANEL DEL CIUDADANO
 
@@ -21,6 +20,13 @@ if ($usuario === null) {
     exit;
 }
 
+// Verificar que el usuario sea un ciudadano
+if ($usuario["Rol"] !== "ciudadano") {
+    header("Location: ../DANIELGV-inicio-registro-login/index.php");
+    exit;
+}
+
+// Consultar información desde MySQL
 $historial = historialUsuario($correo);
 $maquinas = obtenerMaquinas();
 $retiros = retirosUsuario($correo);
@@ -63,6 +69,7 @@ unset($_SESSION["mensaje"]);
         </ul>
     </nav>
 
+    <!-- Mensajes del sistema -->
     <?php if ($mensaje): ?>
         <div class="alerta alerta-<?= htmlspecialchars($mensaje["tipo"]) ?>">
             <?= htmlspecialchars($mensaje["texto"]) ?>
@@ -87,6 +94,7 @@ unset($_SESSION["mensaje"]);
     <!-- Saldos y recompensas -->
     <section class="tarjeta">
         <h2>Mis recompensas</h2>
+
         <h3>Saldo acumulado</h3>
         <p class="saldo">₡<?= number_format($usuario["Saldo"], 0, ",", ".") ?></p>
 
@@ -102,3 +110,117 @@ unset($_SESSION["mensaje"]);
     </section>
 
     <!-- Historial de depósitos -->
+    <section class="tarjeta">
+        <h2>Historial de depósitos</h2>
+        <p>Consulte los materiales reciclados y las recompensas obtenidas por cada depósito.</p>
+
+        <?php if (empty($historial)): ?>
+            <p>Todavía no tiene depósitos registrados.</p>
+        <?php else: ?>
+            <div class="tabla-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Máquina</th>
+                            <th>Material</th>
+                            <th>Cantidad</th>
+                            <th>Valor unitario</th>
+                            <th>Recompensa</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($historial as $deposito): ?>
+                            <tr>
+                                <td><?= htmlspecialchars($deposito["Fecha"]) ?></td>
+                                <td><?= htmlspecialchars($deposito["Maquina"]) ?></td>
+                                <td><?= htmlspecialchars($deposito["Material"]) ?></td>
+                                <td><?= htmlspecialchars($deposito["Cantidad"]) ?></td>
+                                <td>₡<?= number_format($deposito["Valor"] ?? 0, 0, ",", ".") ?></td>
+                                <td>₡<?= number_format($deposito["Recompensa"], 0, ",", ".") ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
+
+    <!-- Historial de solicitudes de retiro -->
+    <section class="tarjeta">
+        <h2>Historial de solicitudes de retiro</h2>
+        <p>Consulte el estado de las solicitudes realizadas para retirar sus recompensas.</p>
+
+        <?php if (empty($retiros)): ?>
+            <p>Todavía no tiene solicitudes de retiro registradas.</p>
+        <?php else: ?>
+            <div class="tabla-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Método</th>
+                            <th>Destino</th>
+                            <th>Monto</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($retiros as $retiro): ?>
+                            <tr>
+                                <td><?= htmlspecialchars($retiro["Fecha"]) ?></td>
+                                <td><?= htmlspecialchars($retiro["Metodo"]) ?></td>
+                                <td><?= htmlspecialchars($retiro["Destino"]) ?></td>
+                                <td>₡<?= number_format($retiro["Monto"], 0, ",", ".") ?></td>
+                                <td><?= htmlspecialchars($retiro["Estado"]) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
+
+    <!-- Máquinas de reciclaje -->
+    <section class="tarjeta">
+        <h2>Máquinas de reciclaje</h2>
+        <p>Consulte la ubicación y el estado de las máquinas registradas en EcoRetorno CR.</p>
+
+        <?php if (empty($maquinas)): ?>
+            <p>No hay máquinas de reciclaje registradas.</p>
+        <?php else: ?>
+            <div class="tabla-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Cantón</th>
+                            <th>Ubicación</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($maquinas as $maquina): ?>
+                            <tr>
+                                <td><?= htmlspecialchars($maquina["Canton"]) ?></td>
+                                <td><?= htmlspecialchars($maquina["Ubicacion"]) ?></td>
+                                <td><?= htmlspecialchars($maquina["Estado"]) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
+
+    <footer>
+        <p>EcoRetorno CR - Reciclaje y sostenibilidad</p>
+    </footer>
+
+</div>
+
+<!-- Librería para generar el código QR -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="js/ecoqr.js"></script>
+
+</body>
+</html>
