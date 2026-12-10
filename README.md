@@ -1,50 +1,51 @@
-EcoRetorno CR
+# EcoRetorno CR
 
-Proyecto final, avance II
+### Proyecto Final – Ambiente Web
 
-Aplicación web inspirada en los sistemas de depósito y retorno de los países nórdicos: los
-ciudadanos reciben una recompensa económica por devolver envases reciclables en máquinas
-instaladas por las municipalidades.
+EcoRetorno CR es una aplicación web que busca incentivar el reciclaje en Costa Rica mediante un sistema de recompensas económicas. Está inspirada en los sistemas de depósito y retorno utilizados en países nórdicos como Suecia, adaptando esta idea a las necesidades de los ciudadanos y las municipalidades costarricenses.
 
-| Integrante | Módulo | Carpeta |
-|---|---|---|
-| DANIEL G | Inicio, Registro e Inicio de sesión | DANIELGV-inicio-registro-login/ |
-| EMILY | Panel Ciudadano (saldo, código, historial, máquinas) | EMILY-panel-ciudadano/ |
-| SEBASTIAN DOMIAN | Depósito (simulador de máquina) y retiro de saldo | SEBASTIAN-deposito-retiro/ |
-| CLAUDIO JIMENEZ | Panel Administrador municipal | CLAUDIO-panel-admin/ |
+## Funcionalidades del sistema
 
- ## Cómo está organizado
- Cada uno de nosotros lo que va a hacer es trabajar dentro de una carpeta propia, con nuestros
- propios archivos, que cada archivo lo que nos va a simular es la BD, mientras la conectamos con SQL, y
- asi cada uno de nosotros va a poder hacer los commits sin hacer errores con las partes de los demas.
+- Registro e inicio de sesión de usuarios.
+- Generación de un código QR único para cada ciudadano.
+- Consulta del saldo acumulado y las recompensas obtenidas.
+- Consulta de la ubicación y el estado de las máquinas de reciclaje.
+- Simulación de depósitos de materiales reciclables.
+- Cálculo automático de recompensas.
+- Registro de solicitudes de retiro de saldo.
+- Historial de depósitos y solicitudes de retiro.
+- Panel administrativo para la gestión de usuarios, máquinas, materiales y recompensas.
 
+Las opciones de retiro mediante SINPE Móvil y transferencia bancaria se encuentran disponibles únicamente de forma simulada. No se ha implementado una conexión real con entidades financieras.
 
-Más adelante, cuando se integren los módulos y se conecte una base de datos real, estas
-carpetas se unificarán en un solo sitio.
+## Implementación final
+
+Durante el avance final se integraron los diferentes módulos de la aplicación y se realizó la conexión con MySQL, reemplazando el almacenamiento mediante archivos de texto por una base de datos compartida.
+
+También se implementó la generación gráfica del código QR y se realizaron mejoras en las interfaces, la navegación y las validaciones del sistema. Se efectuaron pruebas desde la aplicación web y MySQL Workbench para comprobar el almacenamiento de información, el cálculo de recompensas, la actualización de saldos y las solicitudes de retiro.
 
 ## Tecnologías utilizadas
 
-HTML5, CSS3, JavaScript, PHP. Posterior lo conectamos con MYSQL
+- HTML5
+- CSS3
+- JavaScript
+- PHP
+- MySQL
+- XAMPP
 
+## Organización del proyecto
 
+Cada integrante desarrolló su módulo dentro de una carpeta independiente, manteniendo una estructura organizada y facilitando el trabajo colaborativo mediante GitHub. Todos los módulos forman parte de una misma aplicación y comparten una base de datos.
 
-## Diagrama relacional 
-Este se va a ver documentado y con la captura pero en el IEEE, segun lo que dice y pide este avance.
+## Integrantes
 
+- Daniel Guzmán Valerín – Inicio, registro e inicio de sesión.
+- Emily Leiva Vega – Panel ciudadano, recompensas e historiales.
+- Sebastián Domian Zúñiga – Simulador de máquina y solicitudes de retiro.
+- Claudio Gabriel Jiménez Monestel – Panel de administración municipal.
 
+## Estado final
 
+EcoRetorno CR se presenta como un prototipo académico funcional, desarrollado mediante la metodología Design Thinking. Su desarrollo demuestra cómo la tecnología puede contribuir al cuidado del medio ambiente, fomentar la participación ciudadana y servir como base para una futura implementación en las municipalidades de Costa Rica.
 
-## Commits
-Cada uno de nosotros va a ir haciendo sus commits correspondientes.
-
-
-
-
-## Estado actual y pendientes
-
-### Pendientes conocidos
-- Las pantallas del administrador (carpeta `CLAUDIO-panel-admin`) todavía no tienen botón para cerrar sesión ni para volver al sitio. Por ahora, para salir hay que entrar al inicio (`index.php`) y cerrar sesión desde ahí.
-- Las máquinas que administra el panel de administración se guardan en su propio archivo y todavía no se reflejan en la página de inicio ni en el panel del ciudadano, que usan una lista fija.
-- El administrador se identifica con un correo fijo en el código, mientras no exista un campo de rol en la base de datos.
-- -Para el próximo avance además del código unico, tenemos que implementar el código QR.
-
+*Reciclaje, tecnología y sostenibilidad.*

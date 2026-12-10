@@ -58,8 +58,6 @@ unset($_SESSION["mensaje"]);
         <ul>
             <li><a href="../DANIELGV-inicio-registro-login/index.php">Inicio</a></li>
             <li><a href="panel.php">Mi panel</a></li>
-            <li><a href="../SEBASTIAN-deposito-retiro/simulador.php">Simulador de máquina</a></li>
-            <li><a href="../SEBASTIAN-deposito-retiro/retiro.php">Solicitar retiro</a></li>
             <li>
                 <form method="post" action="../DANIELGV-inicio-registro-login/procesar.php">
                     <input type="hidden" name="accion" value="cerrar_sesion">
