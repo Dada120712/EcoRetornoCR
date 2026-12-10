@@ -1,4 +1,3 @@
-
 <?php
 session_start();
 require_once "funciones.php";
@@ -31,12 +30,12 @@ $maquinas = leerMaquinasBD();
         <ul>
             <li><a href="index.php">Inicio</a></li>
             <li><a href="#como-funciona">¿Cómo funciona?</a></li>
-            <li><a href="#maquinas">Máquinas de recicaje</a></li>
+            <li><a href="#maquinas">Máquinas de reciclaje</a></li>
+            <li><a href="../SEBASTIAN-deposito-retiro/simulador.php">Simulador de máquina</a></li>
 
             <?php if ($usuarioActivo): ?>
                 <li>Hola, <?= htmlspecialchars($usuarioActivo["Nombre"]) ?> (₡<?= $usuarioActivo["Saldo"] ?>)</li>
                 <li><a href="../EMILY-depositos-recompensas/panel.php">Mi panel</a></li>
-                <li><a href="../SEBASTIAN-deposito-retiro/simulador.php">Simulador de máquina</a></li>
                 <?php if (($usuarioActivo["Rol"] ?? "") === "admin"): ?>
                 <li><a class="btn btn-primario" href="../CLAUDIO-panel-admin/panel_admin.php">Panel administrador</a></li>
                 <?php endif; ?>
@@ -119,4 +118,3 @@ $maquinas = leerMaquinasBD();
 </div>
 </body>
 </html>
-
