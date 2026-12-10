@@ -1,0 +1,80 @@
+.admin { max-width: 1180px; }
+
+.admin header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+}
+
+.admin header h1 { margin: 6px 0 0; }
+
+.btn-cerrar { color: var(--verde); background: #fff; }
+
+.admin nav ul {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px 8px;
+}
+
+.admin nav a {
+    display: inline-block;
+    padding: 8px 10px;
+    border-radius: 6px;
+}
+
+.admin nav a[aria-current="page"] { background: #e8f5e9; }
+
+.admin select {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    background: #fff;
+    font: inherit;
+}
+
+.admin select:focus-visible, .admin a:focus-visible, .admin button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+}
+
+.campos-admin {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+    gap: 0 16px;
+}
+
+.nueva-municipalidad {
+    min-inline-size: 0;
+    margin: 16px 0 0;
+    padding: 4px 12px 12px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+}
+
+.nueva-municipalidad legend { color: var(--verde); font-weight: 600; }
+
+.acciones-tabla {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.acciones-tabla .btn { padding: 5px 9px; }
+.admin td .secundario { display: block; font-size: .875rem; color: #4c554c; }
+.admin .numero { text-align: right; white-space: nowrap; }
+.admin .etiqueta { display: inline-block; white-space: nowrap; }
+
+.admin .resumen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 30px;
+    margin: 0;
+}
+
+.admin .resumen > div { min-width: 120px; }
+.admin .resumen dt { color: #4c554c; }
+.admin .resumen dd { margin: 4px 0 0; font-size: 1.35rem; font-weight: 700; }

@@ -1,475 +1,144 @@
-
 <?php
-require_once __DIR__ . "/proteger_admin.php";
-require_once "../SEBASTIAN-deposito-retiro/funciones.php";
 
-// Administrador de prueba
-$correoAdmin = "carlos.prueba@example.com";
+require_once __DIR__ . '/proteger_admin.php';
+require_once __DIR__ . '/../DANIELGV-inicio-registro-login/funciones.php';
 
-// Verificar acceso
-if (
-    !isset($_SESSION["usuario"]) ||
-    !is_array($_SESSION["usuario"]) ||
-    ($_SESSION["usuario"]["Correo"] ?? "") !== $correoAdmin
-) {
-    http_response_code(403);
-    exit("Acceso restringido al administrador.");
-}
+function resolverRetiroAdmin(mysqli $conexion, int $id, string $nuevoEstado): void
+{
+    $conexion->begin_transaction();
+    try {
+        $consulta = $conexion->prepare(
+            'SELECT r.monto, r.estado, u.correo
+             FROM solicitudes_retiro r
+             INNER JOIN usuarios u ON u.id = r.usuario_id
+             WHERE r.id = ? FOR UPDATE'
+        );
+        $consulta->bind_param('i', $id);
+        $consulta->execute();
+        $retiro = $consulta->get_result()->fetch_assoc();
+        $consulta->close();
 
-// Token de seguridad
-if (!isset($_SESSION["token_admin"])) {
-    $_SESSION["token_admin"] = bin2hex(random_bytes(32));
-}
-
-$error = "";
-$exito = $_SESSION["exito_admin"] ?? "";
-unset($_SESSION["exito_admin"]);
-
-// Procesar aprobación o rechazo
-if ($_SERVER["REQUEST_METHOD"] === "POST") {
-
-    $token = $_POST["token"] ?? "";
-    $accion = $_POST["accion"] ?? "";
-    $indice = filter_var(
-        $_POST["indice"] ?? null,
-        FILTER_VALIDATE_INT
-    );
-
-    if (!is_string($token) ||
-        !hash_equals($_SESSION["token_admin"], $token)) {
-        http_response_code(403);
-        exit("Solicitud no autorizada.");
-    }
-
-    if (
-        !in_array($accion, array("aprobar", "rechazar"), true) ||
-        $indice === false ||
-        $indice === null ||
-        $indice < 0
-    ) {
-        $error = "La acción seleccionada no es válida.";
-
-    } else {
-
-        $archivoRetiros = null;
-        $archivoUsuarios = null;
-
-        try {
-            // Bloquear solicitudes mientras se modifican
-            $archivoRetiros = fopen(RUTA_RETIROS_P3, "c+");
-
-            if (!$archivoRetiros ||
-                !flock($archivoRetiros, LOCK_EX)) {
-                throw new Exception(
-                    "No se pudo abrir el archivo de solicitudes."
-                );
-            }
-
-            rewind($archivoRetiros);
-            $lineas = array();
-
-            while (($linea = fgets($archivoRetiros)) !== false) {
-                $linea = trim($linea);
-
-                if ($linea !== "") {
-                    $lineas[] = $linea;
-                }
-            }
-
-            if (!isset($lineas[$indice])) {
-                throw new Exception("Solicitud no encontrada.");
-            }
-
-            $datos = explode("|", $lineas[$indice]);
-
-            if (count($datos) !== 6 ||
-                $datos[5] !== "Pendiente") {
-                throw new Exception(
-                    "Esta solicitud ya fue procesada o no es válida."
-                );
-            }
-
-            $correo = $datos[1];
-            $monto = filter_var(
-                $datos[4],
-                FILTER_VALIDATE_INT
-            );
-
-            if ($monto === false || $monto <= 0) {
-                throw new Exception("Monto no válido.");
-            }
-
-            // Aprobar: descontar saldo del ciudadano
-            if ($accion === "aprobar") {
-
-                $archivoUsuarios = fopen(RUTA_USUARIOS, "c+");
-
-                if (!$archivoUsuarios ||
-                    !flock($archivoUsuarios, LOCK_EX)) {
-                    throw new Exception(
-                        "No se pudo abrir el archivo de usuarios."
-                    );
-                }
-
-                rewind($archivoUsuarios);
-
-                $usuarios = array();
-
-                while (($linea = fgets($archivoUsuarios)) !== false) {
-                    $linea = trim($linea);
-
-                    if ($linea !== "") {
-                        $usuarios[] = $linea;
-                    }
-                }
-
-                $encontrado = false;
-
-                foreach ($usuarios as $i => $linea) {
-
-                    $usuario = explode("|", $linea);
-
-                    if (count($usuario) !== 6) {
-                        continue;
-                    }
-
-                    if ($usuario[1] === $correo) {
-
-                        $encontrado = true;
-                        $saldo = (int)$usuario[5];
-
-                        if ($saldo < $monto) {
-                            throw new Exception(
-                                "El ciudadano no tiene saldo suficiente."
-                            );
-                        }
-
-                        $usuario[5] = $saldo - $monto;
-                        $usuarios[$i] = implode("|", $usuario);
-                        break;
-                    }
-                }
-
-                if (!$encontrado) {
-                    throw new Exception(
-                        "No se encontró el ciudadano."
-                    );
-                }
-            }
-
-            // Preparar nuevo estado de solicitud
-            $datos[5] = $accion === "aprobar"
-                ? "Aprobada"
-                : "Rechazada";
-
-            $lineas[$indice] = implode("|", $datos);
-
-            $contenidoRetiros = implode(PHP_EOL, $lineas);
-            if ($contenidoRetiros !== "") {
-                $contenidoRetiros .= PHP_EOL;
-            }
-
-            // Primero actualizar saldo cuando se aprueba
-            if ($accion === "aprobar") {
-
-                $contenidoUsuarios = implode(PHP_EOL, $usuarios);
-
-                if ($contenidoUsuarios !== "") {
-                    $contenidoUsuarios .= PHP_EOL;
-                }
-
-                // Conservar copia para recuperación
-                rewind($archivoUsuarios);
-                $respaldo = stream_get_contents($archivoUsuarios);
-
-                rewind($archivoUsuarios);
-                $escrito = fwrite(
-                    $archivoUsuarios,
-                    $contenidoUsuarios
-                );
-
-                if ($escrito !== strlen($contenidoUsuarios) ||
-                    !ftruncate(
-                        $archivoUsuarios,
-                        strlen($contenidoUsuarios)
-                    )) {
-                    throw new Exception(
-                        "No se pudo actualizar el saldo."
-                    );
-                }
-
-                fflush($archivoUsuarios);
-            }
-
-            // Guardar el estado de la solicitud
-            rewind($archivoRetiros);
-
-            $escrito = fwrite(
-                $archivoRetiros,
-                $contenidoRetiros
-            );
-
-            $guardado = (
-                $escrito === strlen($contenidoRetiros) &&
-                ftruncate(
-                    $archivoRetiros,
-                    strlen($contenidoRetiros)
-                )
-            );
-
-            if (!$guardado) {
-
-                // Intentar recuperar el saldo anterior
-                if ($accion === "aprobar" &&
-                    $archivoUsuarios !== null) {
-
-                    rewind($archivoUsuarios);
-                    fwrite($archivoUsuarios, $respaldo);
-                    ftruncate(
-                        $archivoUsuarios,
-                        strlen($respaldo)
-                    );
-                    fflush($archivoUsuarios);
-                }
-
-                throw new Exception(
-                    "No se pudo actualizar la solicitud."
-                );
-            }
-
-            fflush($archivoRetiros);
-
-            $_SESSION["exito_admin"] =
-                "Solicitud " . strtolower($datos[5]) .
-                " correctamente.";
-
-        } catch (Throwable $e) {
-
-            $error = $e->getMessage();
-
-        } finally {
-
-            if (is_resource($archivoUsuarios)) {
-                flock($archivoUsuarios, LOCK_UN);
-                fclose($archivoUsuarios);
-            }
-
-            if (is_resource($archivoRetiros)) {
-                flock($archivoRetiros, LOCK_UN);
-                fclose($archivoRetiros);
-            }
+        if (!$retiro || $retiro['estado'] !== 'Pendiente') {
+            throw new DomainException('La solicitud ya fue procesada o no existe.');
         }
 
-        if ($error === "") {
-            header("Location: solicitudes.php");
-            exit;
+        if ($nuevoEstado === 'Aprobada') {
+            $monto = (int) $retiro['monto'];
+            if ($monto <= 0) {
+                throw new DomainException('La solicitud debe tener un monto mayor que cero.');
+            }
+            descontarSaldo($retiro['correo'], $monto);
         }
+
+        $consulta = $conexion->prepare('UPDATE solicitudes_retiro SET estado = ? WHERE id = ?');
+        $consulta->bind_param('si', $nuevoEstado, $id);
+        $consulta->execute();
+
+        $conexion->commit();
+    } catch (Throwable $e) {
+        $conexion->rollback();
+        throw $e;
     }
 }
 
-// Consultar solicitudes
-$solicitudes = leerSolicitudes();
+$error = '';
 
-// Totales
-$pendientes = 0;
-$aprobadas = 0;
-$rechazadas = 0;
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $accion = $_POST['accion'] ?? '';
+    $id = enteroAdmin($_POST['id'] ?? null);
 
-foreach ($solicitudes as $solicitud) {
+    try {
+        if ($id === null || !in_array($accion, ['aprobar', 'rechazar'], true)) {
+            throw new DomainException('Seleccione una solicitud y una acción válida.');
+        }
 
-    if ($solicitud["Estado"] === "Pendiente") {
-        $pendientes++;
-    } elseif ($solicitud["Estado"] === "Aprobada") {
-        $aprobadas++;
-    } elseif ($solicitud["Estado"] === "Rechazada") {
-        $rechazadas++;
+        $nuevoEstado = $accion === 'aprobar' ? 'Aprobada' : 'Rechazada';
+        resolverRetiroAdmin($conexion, $id, $nuevoEstado);
+        confirmarCambioAdmin('solicitudes.php', 'Solicitud ' . strtolower($nuevoEstado) . '.');
+    } catch (mysqli_sql_exception $e) {
+        error_log($e->getMessage());
+        $error = 'No se pudo actualizar la solicitud. Inténtelo de nuevo.';
+    } catch (Exception $e) {
+        $error = $e->getMessage();
     }
 }
+
+$solicitudes = $conexion->query(
+    'SELECT r.id, r.fecha, r.metodo, r.destino, r.monto, r.estado, u.nombre, u.correo
+     FROM solicitudes_retiro r
+     INNER JOIN usuarios u ON u.id = r.usuario_id
+     ORDER BY r.fecha DESC, r.id DESC'
+)->fetch_all(MYSQLI_ASSOC);
+
+$totales = array_count_values(array_column($solicitudes, 'estado'));
+
+abrirPaginaAdmin('Solicitudes de retiro', 'solicitudes.php', $error);
 ?>
 
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
+<section class="tarjeta">
+    <h2>Resumen de solicitudes</h2>
+    <dl class="resumen">
+        <div><dt>Total</dt><dd><?= count($solicitudes) ?></dd></div>
+        <div><dt>Pendientes</dt><dd><?= $totales['Pendiente'] ?? 0 ?></dd></div>
+        <div><dt>Aprobadas</dt><dd><?= $totales['Aprobada'] ?? 0 ?></dd></div>
+        <div><dt>Rechazadas</dt><dd><?= $totales['Rechazada'] ?? 0 ?></dd></div>
+    </dl>
+</section>
 
-    <title>Solicitudes de Retiro - EcoRetornoCR</title>
+<section class="tarjeta">
+    <h2>Solicitudes registradas</h2>
 
-    <link rel="stylesheet"
-          href="../DANIELGV-inicio-registro-login/css/estilos.css">
-</head>
-
-<body>
-<div class="contenedor">
-
-    <header>
-        <h1>EcoRetornoCR</h1>
-        <p>Administración de Solicitudes de Retiro</p>
-    </header>
-
-    <nav>
-        <ul>
-            <li><a href="panel_admin.php">Inicio</a></li>
-            <li><a href="usuarios.php">Usuarios</a></li>
-            <li><a href="maquinas.php">Máquinas</a></li>
-            <li><a href="materiales.php">Materiales</a></li>
-            <li><a href="recompensas.php">Recompensas</a></li>
-            <li><a href="depositos.php">Depósitos</a></li>
-            <li><a href="solicitudes.php">Solicitudes</a></li>
-        </ul>
-    </nav>
-
-    <main>
-
-        <section class="tarjeta">
-
-            <h2>Resumen de solicitudes</h2>
-
-            <p>Total de solicitudes:
-                <strong><?php echo count($solicitudes); ?></strong>
-            </p>
-
-            <p>Pendientes:
-                <strong><?php echo $pendientes; ?></strong>
-            </p>
-
-            <p>Aprobadas:
-                <strong><?php echo $aprobadas; ?></strong>
-            </p>
-
-            <p>Rechazadas:
-                <strong><?php echo $rechazadas; ?></strong>
-            </p>
-
-        </section>
-
-        <section class="tarjeta">
-
-            <h2>Solicitudes de retiro registradas</h2>
-
-            <?php if ($error !== "") { ?>
-                <p style="color: red;">
-                    <?php echo htmlspecialchars($error); ?>
-                </p>
-            <?php } ?>
-
-            <?php if ($exito !== "") { ?>
-                <p style="color: green;">
-                    <?php echo htmlspecialchars($exito); ?>
-                </p>
-            <?php } ?>
-
-            <?php if (count($solicitudes) > 0) { ?>
-
-                <div style="overflow-x: auto;">
-
-                    <table border="1" cellpadding="10"
-                           cellspacing="0" width="100%">
-
+    <?php if (!$solicitudes): ?>
+        <p class="vacio">Aún no hay solicitudes de retiro en la base de datos.</p>
+    <?php else: ?>
+        <div class="tabla-scroll">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Solicitud</th><th scope="col">Ciudadano</th><th scope="col">Método</th>
+                        <th scope="col">Destino</th><th scope="col" class="numero">Monto</th>
+                        <th scope="col">Estado</th><th scope="col">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($solicitudes as $solicitud): ?>
                         <tr>
-                            <th>Fecha</th>
-                            <th>Ciudadano</th>
-                            <th>Método</th>
-                            <th>Destino</th>
-                            <th>Monto</th>
-                            <th>Estado</th>
-                            <th>Acciones</th>
+                            <td>
+                                #<?= (int) $solicitud['id'] ?>
+                                <span class="secundario"><?= escaparAdmin($solicitud['fecha']) ?></span>
+                            </td>
+                            <td>
+                                <?= escaparAdmin($solicitud['nombre']) ?>
+                                <span class="secundario"><?= escaparAdmin($solicitud['correo']) ?></span>
+                            </td>
+                            <td><?= escaparAdmin($solicitud['metodo']) ?></td>
+                            <td><?= escaparAdmin($solicitud['destino']) ?></td>
+                            <td class="numero"><?= colonesAdmin((int) $solicitud['monto']) ?></td>
+                            <td>
+                                <span class="etiqueta <?= $solicitud['estado'] === 'Aprobada' ? 'etiqueta-ok' : 'etiqueta-no' ?>">
+                                    <?= escaparAdmin($solicitud['estado']) ?>
+                                </span>
+                            </td>
+                            <td>
+                                <?php if ($solicitud['estado'] === 'Pendiente'): ?>
+                                    <form class="acciones-tabla" method="post" action="solicitudes.php">
+                                        <input type="hidden" name="token" value="<?= escaparAdmin($_SESSION['token_admin']) ?>">
+                                        <input type="hidden" name="id" value="<?= (int) $solicitud['id'] ?>">
+                                        <button class="btn btn-primario" type="submit" name="accion" value="aprobar"
+                                                onclick="return confirm('¿Aprobar este retiro y descontar el monto del saldo?');">Aprobar</button>
+                                        <button class="btn btn-peligro" type="submit" name="accion" value="rechazar"
+                                                onclick="return confirm('¿Rechazar este retiro?');">Rechazar</button>
+                                    </form>
+                                <?php else: ?>
+                                    <span class="secundario">Procesada</span>
+                                <?php endif; ?>
+                            </td>
                         </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</section>
 
-                        <?php foreach ($solicitudes as $i => $s) { ?>
-
-                            <tr>
-
-                                <td>
-                                    <?php echo htmlspecialchars($s["Fecha"]); ?>
-                                </td>
-
-                                <td>
-                                    <?php echo htmlspecialchars($s["Correo"]); ?>
-                                </td>
-
-                                <td>
-                                    <?php echo htmlspecialchars($s["Metodo"]); ?>
-                                </td>
-
-                                <td>
-                                    <?php echo htmlspecialchars($s["Destino"]); ?>
-                                </td>
-
-                                <td>
-                                    ₡<?php echo number_format(
-                                        $s["Monto"], 0, ",", "."
-                                    ); ?>
-                                </td>
-
-                                <td>
-                                    <?php echo htmlspecialchars($s["Estado"]); ?>
-                                </td>
-
-                                <td>
-
-                                    <?php if ($s["Estado"] === "Pendiente") { ?>
-
-                                        <form method="POST"
-                                              action="solicitudes.php">
-
-                                            <input type="hidden"
-                                                   name="token"
-                                                   value="<?php echo htmlspecialchars(
-                                                       $_SESSION["token_admin"]
-                                                   ); ?>">
-
-                                            <input type="hidden"
-                                                   name="indice"
-                                                   value="<?php echo $i; ?>">
-
-                                            <button type="submit"
-                                                    name="accion"
-                                                    value="aprobar"
-                                                    onclick="return confirm('¿Aprobar esta solicitud simulada?');">
-                                                Aprobar
-                                            </button>
-
-                                            <button type="submit"
-                                                    name="accion"
-                                                    value="rechazar"
-                                                    onclick="return confirm('¿Rechazar esta solicitud?');">
-                                                Rechazar
-                                            </button>
-
-                                        </form>
-
-                                    <?php } else { ?>
-
-                                        Procesada
-
-                                    <?php } ?>
-
-                                </td>
-
-                            </tr>
-
-                        <?php } ?>
-
-                    </table>
-
-                </div>
-
-            <?php } else { ?>
-
-                <p>No hay solicitudes de retiro registradas.</p>
-
-            <?php } ?>
-
-        </section>
-
-    </main>
-
-    <footer>
-        <p>EcoRetornoCR - Administración Municipal</p>
-    </footer>
-
-</div>
-</body>
-</html>
+<?php cerrarPaginaAdmin(); ?>
