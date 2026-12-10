@@ -112,7 +112,7 @@ $usuarioActivo = $_SESSION["usuario"] ?? null;
             <form method="post" action="procesar_simulador.php">
                 <input type="hidden" name="accion" value="salir">
                 <div class="fila-botones">
-                    <button class="btn btn-secundario" type="submit">Terminar y cambiar de ciudadano</button>
+                    <button class="btn btn-secundario" type="submit">Terminar</button>
                 </div>
             </form>
         </section>
@@ -120,9 +120,8 @@ $usuarioActivo = $_SESSION["usuario"] ?? null;
     <?php endif; ?>
 
     <section class="tarjeta">
-        <h2>Información importante</h2>
-        <p>La recompensa se calcula multiplicando el valor del material por la cantidad de unidades, y se suma al saldo del ciudadano.</p>
-        <p>Este simulador es parte de un prototipo académico, no hay conexión con máquinas físicas.</p>
+        <h2>¿Cómo se calcula mi recompensa?</h2>
+        <p>La recompensa se calcula multiplicando el valor por unidad del material reciclable por la cantidad de unidades depositadas. El monto obtenido se agrega automáticamente a su saldo acumulado.</p>
     </section>
 
     <footer>EcoRetorno CR, Creadores del proyecto, Domian, Daniel, Claudio y Emily</footer>
