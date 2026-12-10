@@ -31,7 +31,6 @@ $maquinas = leerMaquinasBD();
             <li><a href="index.php">Inicio</a></li>
             <li><a href="#como-funciona">¿Cómo funciona?</a></li>
             <li><a href="#maquinas">Máquinas de reciclaje</a></li>
-            <li><a href="../SEBASTIAN-deposito-retiro/simulador.php">Simulador de máquina</a></li>
 
             <?php if ($usuarioActivo): ?>
                 <li>Hola, <?= htmlspecialchars($usuarioActivo["Nombre"]) ?> (₡<?= $usuarioActivo["Saldo"] ?>)</li>
