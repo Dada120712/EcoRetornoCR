@@ -45,6 +45,7 @@ $maquinas = leerMaquinasBD();
                     </form>
                 </li>
             <?php else: ?>
+                <li><a href="../SEBASTIAN-deposito-retiro/simulador.php">Simulador de máquina</a></li>
                 <li><a href="registro.php">Registrarse</a></li>
                 <li><a href="login.php">Iniciar sesión</a></li>
             <?php endif; ?>
