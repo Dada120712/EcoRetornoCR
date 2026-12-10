@@ -12,7 +12,7 @@ if (!isset($_SESSION["usuario"])) {
 }
 
 $correo = $_SESSION["usuario"]["Correo"];
-$usuario = buscarUsuarioPorCorreo($correo, leerUsuarios());
+$usuario = buscarUsuarioPorCorreo($correo);
 
 if ($usuario === null) {
     unset($_SESSION["usuario"]);

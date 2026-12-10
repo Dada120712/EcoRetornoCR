@@ -12,7 +12,7 @@ unset($_SESSION["mensaje"]);
 $ciudadano = null;
 
 if (isset($_SESSION["ciudadano_simulador"])) {
-    $ciudadano = buscarCiudadanoPorCodigo($_SESSION["ciudadano_simulador"], leerUsuarios());
+    $ciudadano = buscarCiudadanoPorCodigo($_SESSION["ciudadano_simulador"]);
 }
 
 $materiales = leerMaterialesSimulador();

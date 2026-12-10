@@ -4,177 +4,179 @@ require_once __DIR__ . "/../DANIELGV-inicio-registro-login/funciones.php";
 date_default_timezone_set("America/Costa_Rica");
 
 
-// aca van las constantes con las rutas, depositos y retiros 
-
-define("RUTA_MATERIALES_P3", __DIR__ . "/datos/materiales.txt");
-define("RUTA_DEPOSITOS_P3", DIR_DATOS . "/depositos.txt");
-define("RUTA_RETIROS_P3", DIR_DATOS . "/retiros.txt");
-
-
-// lee los materiales con lo que paga cada uno por unidad
+// lee los materiales desde mysql con lo que paga cada uno por unidad
 
 function leerMaterialesSimulador()
 {
+    global $conexion;
+
     $materiales = array();
+    $resultado = $conexion->query("SELECT nombre, valor FROM materiales ORDER BY id");
 
-    if (!file_exists(RUTA_MATERIALES_P3)) {
-        return $materiales;
+    while ($fila = $resultado->fetch_assoc()) {
+        array_push($materiales, array(
+            "Nombre" => $fila["nombre"],
+            "Valor"  => (int)$fila["valor"]
+        ));
     }
-
-    $archivo = fopen(RUTA_MATERIALES_P3, "r");
-
-    while (!feof($archivo)) {
-        $linea = trim(fgets($archivo));
-
-        if ($linea === "") {
-            continue;
-        }
-
-        $partes = explode("|", $linea);
-
-        if (count($partes) === 2 && is_numeric($partes[1]) && $partes[1] >= 0) {
-            array_push($materiales, array(
-                "Nombre" => $partes[0],
-                "Valor"  => (int)$partes[1]
-            ));
-        }
-    }
-
-    fclose($archivo);
 
     return $materiales;
 }
 
 
-// aca la maquina identifica al ciudadano con su codigo 
+// aca la maquina identifica al ciudadano con su codigo
 
-function buscarCiudadanoPorCodigo($codigo, $usuarios)
+function buscarCiudadanoPorCodigo($codigo, $usuarios = null)
 {
-    foreach ($usuarios as $u) {
-        if ($u["CodigoQR"] === $codigo) {
-            return $u;
-        }
-    }
+    global $conexion;
 
-    return null;
+    $stmt = $conexion->prepare("SELECT * FROM usuarios WHERE codigo_qr = ? AND rol = 'ciudadano'");
+    $stmt->bind_param("s", $codigo);
+    $stmt->execute();
+
+    $fila = $stmt->get_result()->fetch_assoc();
+
+    return $fila ? filaAUsuario($fila) : null;
 }
 
 
-// registra el deposito, calcula la recompensa y se la suma al saldo del usuario
+// registra el deposito y suma la recompensa al saldo en una sola transaccion
 
 function registrarDepositoSimulador($codigo, $material, $cantidad)
 {
+    global $conexion;
+
     if (!is_int($cantidad) || $cantidad <= 0) {
         throw new Exception("La cantidad debe ser un número entero mayor que cero.");
     }
 
-    // busca el valor del material que eligieron
-    $valor = null;
-    foreach (leerMaterialesSimulador() as $m) {
-        if ($m["Nombre"] === $material) {
-            $valor = $m["Valor"];
+    $conexion->begin_transaction();
+
+    try {
+        // busca el material que eligieron
+        $stmt = $conexion->prepare("SELECT id, valor FROM materiales WHERE nombre = ?");
+        $stmt->bind_param("s", $material);
+        $stmt->execute();
+        $fila = $stmt->get_result()->fetch_assoc();
+
+        if (!$fila) {
+            throw new Exception("El material seleccionado no es válido.");
         }
-    }
 
-    if ($valor === null) {
-        throw new Exception("El material seleccionado no es válido.");
-    }
+        $materialId = (int)$fila["id"];
+        $valor = (int)$fila["valor"];
 
-    // busca al ciudadano por el codigo
-    $usuarios = leerUsuarios();
-    $indice = -1;
+        // busca al ciudadano por el codigo
+        $stmt = $conexion->prepare("SELECT id, correo FROM usuarios WHERE codigo_qr = ? AND rol = 'ciudadano' FOR UPDATE");
+        $stmt->bind_param("s", $codigo);
+        $stmt->execute();
+        $fila = $stmt->get_result()->fetch_assoc();
 
-    for ($i = 0; $i < count($usuarios); $i++) {
-        if ($usuarios[$i]["CodigoQR"] === $codigo) {
-            $indice = $i;
-            break;
+        if (!$fila) {
+            throw new Exception("No se encontró ningún ciudadano con ese código.");
         }
+
+        $usuarioId = (int)$fila["id"];
+        $correo = $fila["correo"];
+
+        // la recompensa es el valor del material por la cantidad
+        $recompensa = $cantidad * $valor;
+
+        $stmt = $conexion->prepare(
+            "INSERT INTO depositos (usuario_id, maquina_id, material_id, cantidad, recompensa)
+             VALUES (?, NULL, ?, ?, ?)"
+        );
+        $stmt->bind_param("iiii", $usuarioId, $materialId, $cantidad, $recompensa);
+        $stmt->execute();
+
+        $stmt = $conexion->prepare("UPDATE usuarios SET saldo = saldo + ? WHERE id = ?");
+        $stmt->bind_param("ii", $recompensa, $usuarioId);
+        $stmt->execute();
+
+        $stmt = $conexion->prepare("SELECT saldo FROM usuarios WHERE id = ?");
+        $stmt->bind_param("i", $usuarioId);
+        $stmt->execute();
+        $saldo = (int)$stmt->get_result()->fetch_assoc()["saldo"];
+
+        $conexion->commit();
+
+    } catch (Exception $e) {
+        $conexion->rollback();
+        throw $e;
     }
-
-    if ($indice === -1) {
-        throw new Exception("No se encontró ningún ciudadano con ese código.");
-    }
-
-    // la recompensa es el valor del material por la cantidad
-    $recompensa = $cantidad * $valor;
-    $usuarios[$indice]["Saldo"] = $usuarios[$indice]["Saldo"] + $recompensa;
-
-    if (!is_dir(DIR_DATOS)) {
-        mkdir(DIR_DATOS, 0777, true);
-    }
-
-    $registro = date("Y-m-d H:i:s") . "|" . $usuarios[$indice]["Correo"] . "|" . $codigo . "|"
-        . "Simulador de máquina" . "|" . $material . "|" . $cantidad . "|"
-        . $valor . "|" . $recompensa . "\n";
-
-    $resultado = file_put_contents(RUTA_DEPOSITOS_P3, $registro, FILE_APPEND | LOCK_EX);
-
-    if ($resultado === false) {
-        throw new Exception("No se pudo guardar el depósito.");
-    }
-
-    guardarUsuarios($usuarios);
 
     return array(
         "Recompensa" => $recompensa,
-        "Saldo"      => $usuarios[$indice]["Saldo"],
-        "Correo"     => $usuarios[$indice]["Correo"]
+        "Saldo"      => $saldo,
+        "Correo"     => $correo
     );
 }
 
 
-// Leenm todas las solicitudes de retiro del txt
+// lee todas las solicitudes de retiro desde mysql
 
 function leerSolicitudes()
 {
+    global $conexion;
+
     $solicitudes = array();
 
-    if (!file_exists(RUTA_RETIROS_P3)) {
-        return $solicitudes;
+    $resultado = $conexion->query(
+        "SELECT r.id, r.fecha, u.correo, r.metodo, r.destino, r.monto, r.estado
+         FROM solicitudes_retiro r
+         INNER JOIN usuarios u ON u.id = r.usuario_id
+         ORDER BY r.id"
+    );
+
+    while ($fila = $resultado->fetch_assoc()) {
+        array_push($solicitudes, array(
+            "Id"      => (int)$fila["id"],
+            "Fecha"   => $fila["fecha"],
+            "Correo"  => $fila["correo"],
+            "Metodo"  => $fila["metodo"],
+            "Destino" => $fila["destino"],
+            "Monto"   => (int)$fila["monto"],
+            "Estado"  => $fila["estado"]
+        ));
     }
-
-    $archivo = fopen(RUTA_RETIROS_P3, "r");
-
-    while (!feof($archivo)) {
-        $linea = trim(fgets($archivo));
-
-        if ($linea === "") {
-            continue;
-        }
-
-        $partes = explode("|", $linea);
-
-        if (count($partes) === 6) {
-            array_push($solicitudes, array(
-                "Fecha"   => $partes[0],
-                "Correo"  => $partes[1],
-                "Metodo"  => $partes[2],
-                "Destino" => $partes[3],
-                "Monto"   => (int)$partes[4],
-                "Estado"  => $partes[5]
-            ));
-        }
-    }
-
-    fclose($archivo);
 
     return $solicitudes;
 }
 
 
-// historial mas nuevas primero
+// historial de un ciudadano, mas nuevas primero
 
 function solicitudesDeUsuario($correo)
 {
+    global $conexion;
+
     $lista = array();
 
-    foreach (leerSolicitudes() as $s) {
-        if ($s["Correo"] === $correo) {
-            array_push($lista, $s);
-        }
+    $stmt = $conexion->prepare(
+        "SELECT r.id, r.fecha, u.correo, r.metodo, r.destino, r.monto, r.estado
+         FROM solicitudes_retiro r
+         INNER JOIN usuarios u ON u.id = r.usuario_id
+         WHERE u.correo = ?
+         ORDER BY r.fecha DESC, r.id DESC"
+    );
+    $stmt->bind_param("s", $correo);
+    $stmt->execute();
+
+    $resultado = $stmt->get_result();
+
+    while ($fila = $resultado->fetch_assoc()) {
+        array_push($lista, array(
+            "Id"      => (int)$fila["id"],
+            "Fecha"   => $fila["fecha"],
+            "Correo"  => $fila["correo"],
+            "Metodo"  => $fila["metodo"],
+            "Destino" => $fila["destino"],
+            "Monto"   => (int)$fila["monto"],
+            "Estado"  => $fila["estado"]
+        ));
     }
 
-    return array_reverse($lista);
+    return $lista;
 }
 
 
@@ -182,29 +184,36 @@ function solicitudesDeUsuario($correo)
 
 function saldoDisponible($correo, $saldo)
 {
-    $pendiente = 0;
+    global $conexion;
 
-    foreach (solicitudesDeUsuario($correo) as $s) {
-        if ($s["Estado"] === "Pendiente") {
-            $pendiente = $pendiente + $s["Monto"];
-        }
-    }
+    $stmt = $conexion->prepare(
+        "SELECT COALESCE(SUM(r.monto), 0) AS pendiente
+         FROM solicitudes_retiro r
+         INNER JOIN usuarios u ON u.id = r.usuario_id
+         WHERE u.correo = ? AND r.estado = 'Pendiente'"
+    );
+    $stmt->bind_param("s", $correo);
+    $stmt->execute();
+
+    $pendiente = (int)$stmt->get_result()->fetch_assoc()["pendiente"];
 
     return max(0, $saldo - $pendiente);
 }
 
 
-// Valida y guarda la solicitud de retiro (ficticia)
+// valida y guarda la solicitud de retiro (ficticia).
 
 function registrarSolicitudRetiro($correo, $metodo, $destino, $monto)
 {
+    global $conexion;
+
     if ($metodo !== "SINPE Móvil" && $metodo !== "Transferencia bancaria") {
         throw new Exception("Debe seleccionar un método de retiro.");
     }
 
     $destino = trim($destino);
 
-    if ($destino === "" || strlen($destino) > 40 || strpos($destino, "|") !== false) {
+    if ($destino === "" || strlen($destino) > 40) {
         throw new Exception("Ingrese un destino válido.");
     }
 
@@ -220,7 +229,7 @@ function registrarSolicitudRetiro($correo, $metodo, $destino, $monto)
         throw new Exception("El monto debe ser un número entero mayor que cero.");
     }
 
-    $usuario = buscarUsuarioPorCorreo($correo, leerUsuarios());
+    $usuario = buscarUsuarioPorCorreo($correo);
 
     if ($usuario === null) {
         throw new Exception("No se encontró el usuario.");
@@ -232,17 +241,17 @@ function registrarSolicitudRetiro($correo, $metodo, $destino, $monto)
         throw new Exception("El saldo disponible es insuficiente.");
     }
 
-    if (!is_dir(DIR_DATOS)) {
-        mkdir(DIR_DATOS, 0777, true);
-    }
-
     // queda guardada como pendiente
-    $registro = date("Y-m-d H:i:s") . "|" . $correo . "|" . $metodo . "|"
-        . strtoupper($destino) . "|" . $monto . "|Pendiente\n";
+    $destino = strtoupper($destino);
 
-    $resultado = file_put_contents(RUTA_RETIROS_P3, $registro, FILE_APPEND | LOCK_EX);
+    $stmt = $conexion->prepare(
+        "INSERT INTO solicitudes_retiro (usuario_id, metodo, destino, monto, estado)
+         SELECT id, ?, ?, ?, 'Pendiente' FROM usuarios WHERE correo = ?"
+    );
+    $stmt->bind_param("ssis", $metodo, $destino, $monto, $correo);
+    $stmt->execute();
 
-    if ($resultado === false) {
+    if ($stmt->affected_rows !== 1) {
         throw new Exception("No se pudo guardar la solicitud.");
     }
 }

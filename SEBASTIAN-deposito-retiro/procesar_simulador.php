@@ -26,7 +26,7 @@ try {
                 throw new Exception("Debe escribir el código del ciudadano.");
             }
 
-            $encontrado = buscarCiudadanoPorCodigo($codigo, leerUsuarios());
+            $encontrado = buscarCiudadanoPorCodigo($codigo);
 
             if ($encontrado === null) {
                 throw new Exception("No se encontró ningún ciudadano con ese código.");
